@@ -5,7 +5,7 @@ A WhatsApp booking, deposit-verification, and salon operations system built with
 It handles text messages, books single and multi-service appointments, collects deposits, notifies staff, and escalates to the manager when a person needs to step in.
 
 **Status:** Demo project running on Paystack test mode with sample data (not deployed in a live salon).  
-**Demo video:** 
+* **Video Walkthrough:** [Beauty Haven Studio — WhatsApp AI Booking & Deposit Demo](https://www.loom.com/share/be08cb2f2ed844a3b61e065ee28b40f6) 
 
 ## What It Does
 
