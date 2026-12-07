@@ -78,4 +78,4 @@ n8n · Supabase (PostgreSQL) · Paystack API & Webhooks · Evolution API · AI A
 ## Author
 
 **Salome Edose Okoedo** — AI Automation Builder  
-[GitHub](https://github.com/salomeautomates) | [LinkedIn URL] | [Email]
+[GitHub](https://github.com/salomeautomates) | [LinkedIn](https://www.linkedin.com/in/salome-okoedo-85770640b) | [Email](mailto:salomeokoedo19@gmail.com)
