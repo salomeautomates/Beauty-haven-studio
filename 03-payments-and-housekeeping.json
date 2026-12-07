@@ -1,0 +1,666 @@
+{
+  "name": "Beauty Haven Studio - Payments & Housekeeping",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "REPLACE_WITH_YOUR_OWN_RANDOM_PATH",
+        "options": {}
+      },
+      "id": "3e12773b-72d7-44c9-ad2a-2f7754c85c06",
+      "name": "Paystack Payment Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -288,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body.event }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "charge.success"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "df9babf7-efa0-4765-911f-a0bb2577b886",
+      "name": "Is Successful Charge",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        272,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT bh_cfg('escalation_phone') AS escalation_phone, bh_cfg('owner_phone') AS owner_phone",
+        "options": {}
+      },
+      "id": "573b48c0-2069-40bf-ac33-f4b940e39f83",
+      "name": "Load Salon Settings",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        496,
+        368
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_ME",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.paystack.co/transaction/verify/{{ encodeURIComponent($(\"Paystack Payment Webhook\").first().json.body.data.reference) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "id": "d6a6c6f7-e9cd-480c-88f8-bbb56e49e369",
+      "name": "Verify Payment With Paystack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        368
+      ],
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "REPLACE_ME",
+          "name": "Custom Auth account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT bh_confirm_payment($1::text, $2::bigint, $3::text) AS result",
+        "options": {
+          "queryReplacement": "={{ [$json.data.reference, $json.data.amount, $json.data.status] }}"
+        }
+      },
+      "id": "d7a045e1-97c8-486f-b5b6-d91910fc2031",
+      "name": "Confirm Booking In Database",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        944,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_ME",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.result.code }}",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              },
+              "rightValue": "CONFIRMED"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "31f67a07-19d9-4bab-8d0f-eb5612b10619",
+      "name": "Booking Newly Confirmed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1168,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.result.code }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "ALREADY_CONFIRMED"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ee4f35fb-1f12-4795-b0d9-97f976e5eadb",
+      "name": "Needs Manager Attention",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1392,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "2e23cdfa-4987-4012-8eab-f86effd83401",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -272,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT bh_expire_holds() AS booking",
+        "options": {}
+      },
+      "id": "2097774a-ec6f-4a99-8c76-507d96e7acf4",
+      "name": "Release Expired Holds",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        208,
+        784
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_ME",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT bh_unacked() AS booking",
+        "options": {}
+      },
+      "id": "5e2ab85e-dc07-4c97-86dc-74c2037ba462",
+      "name": "Find Unacknowledged Bookings",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        256,
+        992
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_ME",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_EVOLUTION_API_HOST/message/sendText/beauty-haven",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "YOUR_EVOLUTION_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ String($(\"Confirm Booking In Database\").first().json.result.bookings[0].customer_phone).replace(/\\D/g, \"\") }}"
+            },
+            {
+              "name": "text",
+              "value": "=Your deposit has been received and {{ $(\"Confirm Booking In Database\").first().json.result.bookings.length > 1 ? \"your bookings at Beauty Haven Studio are\" : \"your booking at Beauty Haven Studio is\" }} CONFIRMED.\n\nReference: {{ $(\"Confirm Booking In Database\").first().json.result.group_ref }}\n\n{{ $(\"Confirm Booking In Database\").first().json.result.bookings.map((b, i) => ($(\"Confirm Booking In Database\").first().json.result.bookings.length > 1 ? \"Appointment \" + (i + 1) + \" of \" + $(\"Confirm Booking In Database\").first().json.result.bookings.length + \"\\n\" : \"\") + \"Service: \" + b.service_name + \"\\nDate: \" + b.appt_day + \"\\nTime: \" + b.start_time + \" (\" + b.duration_minutes + \" minutes)\\nStylist/Technician: \" + b.staff_name).join(\"\\n\\n\") }}\n\nDeposit paid: N{{ $(\"Confirm Booking In Database\").first().json.result.bookings.reduce((s, b) => s + Number(b.deposit_amount), 0) }}\n\nMessage us here to reschedule or cancel. We look forward to seeing you!"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2691b062-eb45-4297-acfa-9c13a98b6780",
+      "name": "Send Customer Confirmation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1392,
+        128
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_EVOLUTION_API_HOST/message/sendText/beauty-haven",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "YOUR_EVOLUTION_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ String($(\"Confirm Booking In Database\").first().json.result.bookings.length > 1 ? $(\"Confirm Booking In Database\").first().json.result.bookings[0].escalation_phone : ($(\"Confirm Booking In Database\").first().json.result.bookings[0].staff_phone || $(\"Confirm Booking In Database\").first().json.result.bookings[0].escalation_phone)).replace(/\\D/g, \"\") }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ ($(\"Confirm Booking In Database\").first().json.result.bookings.length > 1 ? \"NEW GROUP BOOKING - please pass this on to each staff member (they were not messaged directly).\\nGroup ref: \" + $(\"Confirm Booking In Database\").first().json.result.group_ref + \"\\n\" + $(\"Confirm Booking In Database\").first().json.result.bookings.map(b => \"- \" + b.staff_name + \" (\" + (b.staff_phone || \"no WhatsApp number saved\") + \"): \" + b.service_name + \" (\" + b.department + \") \" + b.appt_day + \" \" + b.start_time + \" for \" + b.duration_minutes + \" minutes, ref \" + b.ref).join(\"\\n\") + \"\\nCustomer: \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].customer_name + \" (\" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].customer_phone + \")\\nNotes: \" + ($(\"Confirm Booking In Database\").first().json.result.bookings.map(b => b.notes).filter(n => n).join(\"; \") || \"none\") + \"\\n\\nEach staff member should reply ACK within \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].ack_minutes + \" minutes, otherwise you are alerted.\" : ($(\"Confirm Booking In Database\").first().json.result.bookings[0].staff_phone ? \"\" : \"(No WhatsApp number is saved for \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].staff_name + \", so this alert came to you.)\\n\") + \"NEW BOOKING for \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].staff_name + \"\\nRef: \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].ref + \"\\nService: \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].service_name + \" (\" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].department + \")\\nDate: \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].appt_day + \"\\nTime: \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].start_time + \" for \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].duration_minutes + \" minutes\\nCustomer: \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].customer_name + \" (\" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].customer_phone + \")\\nNotes: \" + ($(\"Confirm Booking In Database\").first().json.result.bookings[0].notes || \"none\") + \"\\n\\nReply ACK within \" + $(\"Confirm Booking In Database\").first().json.result.bookings[0].ack_minutes + \" minutes to acknowledge, otherwise the manager is alerted.\") || \"New booking confirmed. Please check the schedule.\" }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7e9d2320-dde3-4ee7-98ff-28324e8a4291",
+      "name": "Send Staff Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1616,
+        128
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_EVOLUTION_API_HOST/message/sendText/beauty-haven",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "YOUR_EVOLUTION_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ String($(\"Confirm Booking In Database\").first().json.result.bookings[0].owner_phone).replace(/\\D/g, \"\") }}"
+            },
+            {
+              "name": "text",
+              "value": "=CONFIRMED {{ $(\"Confirm Booking In Database\").first().json.result.bookings.length > 1 ? \"GROUP BOOKING\" : \"BOOKING\" }} {{ $(\"Confirm Booking In Database\").first().json.result.group_ref }} (deposit verified with Paystack)\nCustomer: {{ $(\"Confirm Booking In Database\").first().json.result.bookings[0].customer_name || \"name not given\" }} ({{ $(\"Confirm Booking In Database\").first().json.result.bookings[0].customer_phone }})\n{{ $(\"Confirm Booking In Database\").first().json.result.bookings.map(b => \"Service: \" + b.service_name + \"\\nDate/Time: \" + b.appt_day + \" \" + b.start_time + \"\\nStaff: \" + b.staff_name).join(\"\\n\\n\") }}\n\nTotal cost: N{{ $(\"Confirm Booking In Database\").first().json.result.bookings.reduce((s, b) => s + Number(b.service_price), 0).toLocaleString(\"en-US\") }}\nDeposit paid: N{{ $(\"Confirm Booking In Database\").first().json.result.bookings.reduce((s, b) => s + Number(b.deposit_amount), 0).toLocaleString(\"en-US\") }}\nBalance due at salon: N{{ ($(\"Confirm Booking In Database\").first().json.result.bookings.reduce((s, b) => s + Number(b.service_price), 0) - $(\"Confirm Booking In Database\").first().json.result.bookings.reduce((s, b) => s + Number(b.deposit_amount), 0)).toLocaleString(\"en-US\") }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "135143fe-cf31-4997-b257-2bf715cc05fc",
+      "name": "Send Owner Rundown",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        128
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_EVOLUTION_API_HOST/message/sendText/beauty-haven",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "YOUR_EVOLUTION_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ String($(\"Load Salon Settings\").first().json.escalation_phone).replace(/\\D/g, \"\") }}"
+            },
+            {
+              "name": "text",
+              "value": "=PAYMENT / BOOKING ISSUE - manual review needed\nPaystack reference: {{ $(\"Paystack Payment Webhook\").first().json.body.data.reference }}\nResult: {{ $json.result?.code ?? $json.error?.message ?? \"integration error\" }}\nDetail: {{ $json.result?.message ?? \"\" }}\n\nThe booking has NOT been confirmed by the system. Do not treat this customer as booked until you review it."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4a2eb865-0443-4053-91df-1ce7505a62a3",
+      "name": "Send Payment Issue Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1664,
+        512
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_EVOLUTION_API_HOST/message/sendText/beauty-haven",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "YOUR_EVOLUTION_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ String($json.booking.customer_phone).replace(/\\D/g, \"\") }}"
+            },
+            {
+              "name": "text",
+              "value": "=Hi {{ $json.booking.customer_name || \"there\" }}, we have not received the deposit for booking {{ $json.booking.ref }} ({{ $json.booking.service_name }}, {{ $json.booking.appt_day }} at {{ $json.booking.start_time }}), so the reserved slot has been released. Message us here if you would still like to book."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "61eb0d4d-cf19-47d1-8860-7d17a19350c6",
+      "name": "Send Hold Expired Notice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        816,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_EVOLUTION_API_HOST/message/sendText/beauty-haven",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "YOUR_EVOLUTION_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ String($json.booking.escalation_phone).replace(/\\D/g, \"\") }}"
+            },
+            {
+              "name": "text",
+              "value": "=NOT ACKNOWLEDGED: {{ $json.booking.staff_name }} has not acknowledged booking {{ $json.booking.ref }} within {{ $json.booking.ack_minutes }} minutes.\n{{ $json.booking.service_name }} - {{ $json.booking.appt_day }} {{ $json.booking.start_time }}\nCustomer: {{ $json.booking.customer_name }} ({{ $json.booking.customer_phone }})\nPlease follow up or ask me to reassign it."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "652ee2fd-2e11-469b-9d16-4fe013563f51",
+      "name": "Send Unacknowledged Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        848
+      ]
+    }
+  ],
+  "connections": {
+    "Paystack Payment Webhook": {
+      "main": [
+        [
+          {
+            "node": "Is Successful Charge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Successful Charge": {
+      "main": [
+        [
+          {
+            "node": "Load Salon Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Salon Settings": {
+      "main": [
+        [
+          {
+            "node": "Verify Payment With Paystack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Payment With Paystack": {
+      "main": [
+        [
+          {
+            "node": "Confirm Booking In Database",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Payment Issue Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Booking In Database": {
+      "main": [
+        [
+          {
+            "node": "Booking Newly Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Payment Issue Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booking Newly Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Send Customer Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs Manager Attention",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Customer Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Send Staff Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Staff Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Owner Rundown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Manager Attention": {
+      "main": [
+        [
+          {
+            "node": "Send Payment Issue Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release Expired Holds": {
+      "main": [
+        [
+          {
+            "node": "Send Hold Expired Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Unacknowledged Bookings": {
+      "main": [
+        [
+          {
+            "node": "Send Unacknowledged Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Release Expired Holds",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Find Unacknowledged Bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "b691129d-bdc8-4d24-8920-ca24e97666c9",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [
+    {
+      "id": "58163202-51bd-4586-a6ad-f3357d29594e",
+      "name": "Release expired holds",
+      "nodeIds": [
+        "2097774a-ec6f-4a99-8c76-507d96e7acf4",
+        "61eb0d4d-cf19-47d1-8860-7d17a19350c6"
+      ],
+      "description": "Every 15 minutes frees unpaid slot holds past their expiry and tells the customer."
+    },
+    {
+      "id": "d359570f-8e95-48e1-8018-4abc3d125c1d",
+      "name": "Chase staff acknowledgements",
+      "nodeIds": [
+        "5e2ab85e-dc07-4c97-86dc-74c2037ba462",
+        "652ee2fd-2e11-469b-9d16-4fe013563f51"
+      ],
+      "description": "Every 15 minutes alerts the manager about confirmed bookings the assigned staff have not acknowledged in time."
+    }
+  ],
+  "id": "wyYou5lf2Op8tna8",
+  "tags": []
+}
